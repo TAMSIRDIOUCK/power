@@ -10,6 +10,25 @@ interface ProductDetailPageProps {
   onGoToCart: () => void;
 }
 
+// On réutilise les mêmes couleurs et codes hexadécimaux que dans AddProductForm
+const COLOR_MAP: Record<string, string> = {
+  'Rouge': '#FF0000',
+  'Bleu': '#0000FF',
+  'Vert': '#008000',
+  'Jaune': '#FFFF00',
+  'Noir': '#000000',
+  'Blanc': '#FFFFFF',
+  'Gris': '#808080',
+  'Rose': '#FFC0CB',
+  'Orange': '#FFA500',
+  'Violet': '#800080',
+  'Marron': '#A52A2A',
+  'Bordeaux': '#800020',
+  'Beige': '#F5F5DC',
+  'Bleu de nuit': '#191970',
+  'Argent': '#C0C0C0',
+};
+
 export default function ProductDetailPage({ product, onClose, onGoToCart }: ProductDetailPageProps) {
   const { state, dispatch } = useApp();
   const [selectedVariant, setSelectedVariant] = useState(product.variants[0]);
@@ -143,44 +162,57 @@ export default function ProductDetailPage({ product, onClose, onGoToCart }: Prod
               </div>
 
               {/* Taille */}
-              <div>
-                <h3 className="text-lg font-serif font-medium text-gray-900 mb-3">Taille</h3>
-                <div className="flex flex-wrap gap-2">
-                  {availableSizes.map(size => (
-                    <button
-                      key={size}
-                      onClick={() => updateVariant(size)}
-                      className={`px-4 py-2 border rounded-xl font-sans font-medium transition-colors ${
-                        selectedVariant.size === size
-                          ? 'border-black bg-gray-50 text-black'
-                          : 'border-gray-300 text-gray-700 hover:border-gray-400'
-                      }`}
-                    >
-                      {size}
-                    </button>
-                  ))}
+              {availableSizes.length > 0 && (
+                <div>
+                  <h3 className="text-lg font-serif font-medium text-gray-900 mb-3">Taille</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {availableSizes.map(size => (
+                      <button
+                        key={size}
+                        onClick={() => updateVariant(size)}
+                        className={`px-4 py-2 border rounded-xl font-sans font-medium transition-colors ${
+                          selectedVariant.size === size
+                            ? 'border-black bg-gray-50 text-black'
+                            : 'border-gray-300 text-gray-700 hover:border-gray-400'
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Couleur */}
-              <div>
-                <h3 className="text-lg font-serif font-medium text-gray-900 mb-3">Couleur</h3>
-                <div className="flex flex-wrap gap-2">
-                  {availableColors.map(color => (
-                    <button
-                      key={color}
-                      onClick={() => updateVariant(undefined, color)}
-                      className={`px-4 py-2 border rounded-xl font-sans font-medium transition-colors ${
-                        selectedVariant.color === color
-                          ? 'border-black bg-gray-50 text-black'
-                          : 'border-gray-300 text-gray-700 hover:border-gray-400'
-                      }`}
-                    >
-                      {color}
-                    </button>
-                  ))}
+              {/* Couleur (CORRIGÉ : Cercles de couleur) */}
+              {availableColors.length > 0 && (
+                <div>
+                  <h3 className="text-lg font-serif font-medium text-gray-900 mb-3">Couleur</h3>
+                  <div className="flex flex-wrap gap-3">
+                    {availableColors.map(color => {
+                      const hex = COLOR_MAP[color] || '#CCCCCC'; // Gris par défaut si non trouvé
+                      
+                      return (
+                        <button
+                          key={color}
+                          onClick={() => updateVariant(undefined, color)}
+                          className={`flex items-center gap-2 px-3 py-2 border rounded-xl font-sans font-medium transition-colors ${
+                            selectedVariant.color === color
+                              ? 'border-black bg-gray-50 text-black shadow-sm'
+                              : 'border-gray-300 text-gray-700 hover:border-gray-400'
+                          }`}
+                        >
+                          {/* Cercle de la couleur */}
+                          <span 
+                            className="w-5 h-5 rounded-full border border-gray-300 shadow-sm"
+                            style={{ backgroundColor: hex }}
+                          />
+                          {color}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Quantité */}
               <div>

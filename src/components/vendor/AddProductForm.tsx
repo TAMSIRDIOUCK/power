@@ -27,6 +27,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // ✅ Toutes les couleurs (y compris les nouvelles)
   const colors = [
     { name: 'Rouge', hex: '#FF0000' },
     { name: 'Bleu', hex: '#0000FF' },
@@ -39,6 +40,10 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
     { name: 'Orange', hex: '#FFA500' },
     { name: 'Violet', hex: '#800080' },
     { name: 'Marron', hex: '#A52A2A' },
+    { name: 'Bordeaux', hex: '#800020' },
+    { name: 'Beige', hex: '#F5F5DC' },
+    { name: 'Bleu de nuit', hex: '#191970' },
+    { name: 'Argent', hex: '#C0C0C0' },
   ];
 
   const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'Unique'];
@@ -79,39 +84,35 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
     }
   }, [productToEdit]);
 
+  // ✅ Fonction d'upload nettoyée
   const uploadImage = async (file: File): Promise<string> => {
-    return new Promise(async (resolve, reject) => {
-      try {
-        const filePath = `products2/${Date.now()}-${file.name}`;
-        const { error } = await supabase.storage
-          .from('product-images')
-          .upload(filePath, file, { cacheControl: '3600', upsert: true });
+    try {
+      const filePath = `products2/${Date.now()}-${file.name}`;
+      const { error } = await supabase.storage
+        .from('product-images')
+        .upload(filePath, file, { cacheControl: '3600', upsert: true });
 
-        if (!error) {
-          const { data } = supabase.storage
-            .from('product-images')
-            .getPublicUrl(filePath);
-          resolve(data.publicUrl);
-        } else {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(new Error('Erreur de conversion en base64'));
-          reader.readAsDataURL(file);
-        }
-      } catch (err) {
-        console.error('Erreur dans uploadImage:', err);
+      if (error) throw error;
+
+      const { data } = supabase.storage
+        .from('product-images')
+        .getPublicUrl(filePath);
+        
+      return data.publicUrl;
+    } catch (err) {
+      console.error('Erreur Storage (fallback Base64):', err);
+      return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => reject(new Error("Impossible de traiter l'image"));
+        reader.onerror = () => reject(new Error('Erreur de conversion en base64'));
         reader.readAsDataURL(file);
-      }
-    });
+      });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Validation de la réduction
     const discountPercent = parseInt(formData.discountPercent) || 0;
     if (discountPercent < 0 || discountPercent > 100) {
       alert('La réduction doit être comprise entre 0 et 100 %.');
@@ -154,7 +155,6 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
 
       const finalImages = uploadedImages.filter(Boolean) as string[];
 
-      // Génération des variantes : produit cartésien couleur × taille
       let variants: ProductVariant[] = [];
 
       if (selectedColors.length && selectedSizes.length) {
@@ -172,7 +172,6 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
           });
         });
       } else if (selectedColors.length) {
-        // Couleurs seules (pas de taille)
         selectedColors.forEach((color) => {
           variants.push({
             id: `${Date.now()}-${color}-${Math.random()}`,
@@ -185,7 +184,6 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
           });
         });
       } else if (selectedSizes.length) {
-        // Tailles seules (pas de couleur)
         selectedSizes.forEach((size) => {
           variants.push({
             id: `${Date.now()}-${size}-${Math.random()}`,
@@ -198,7 +196,6 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
           });
         });
       } else {
-        // Variante par défaut
         variants.push({
           id: `${Date.now()}-default`,
           size: 'Unique',
@@ -229,7 +226,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
         created_at: productToEdit?.createdAt?.toISOString() || now.toISOString(),
         updated_at: now.toISOString(),
         is_wholesale: formData.isWholesale,
-        shipping_price: null, // Livraison gérée en boutique
+        shipping_price: null,
         discount_percent: discountPercent,
         discount_codes: discountPercent > 0 ? formData.discountCodes : [],
       };
@@ -304,7 +301,6 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
       ? setSelectedSizes(selectedSizes.filter((s) => s !== size))
       : setSelectedSizes([...selectedSizes, size]);
 
-  // Codes promo
   const addDiscountCode = () => {
     const code = codeInput.trim().toUpperCase().replace(/\s+/g, '');
     if (!code) return;
@@ -339,55 +335,39 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
           </h1>
 
           <form onSubmit={handleSubmit} className="space-y-6 sm:space-y-8">
-            {/* Nom du produit */}
             <div>
-              <label className="text-sm font-medium text-gray-700">
-                Nom du produit *
-              </label>
+              <label className="text-sm font-medium text-gray-700">Nom du produit *</label>
               <input
                 type="text"
                 required
                 value={formData.name}
-                onChange={(e) =>
-                  setFormData({ ...formData, name: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg"
               />
             </div>
 
-            {/* Description */}
             <div>
-              <label className="text-sm font-medium text-gray-700">
-                Description *
-              </label>
+              <label className="text-sm font-medium text-gray-700">Description *</label>
               <textarea
                 required
                 value={formData.description}
-                onChange={(e) =>
-                  setFormData({ ...formData, description: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg"
                 rows={4}
               />
             </div>
 
-            {/* Prix */}
             <div>
-              <label className="text-sm font-medium text-gray-700">
-                Prix (F CFA) *
-              </label>
+              <label className="text-sm font-medium text-gray-700">Prix (F CFA) *</label>
               <input
                 type="number"
                 required
                 value={formData.price}
-                onChange={(e) =>
-                  setFormData({ ...formData, price: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg"
               />
             </div>
 
-            {/* Réduction par code promo */}
             <div className="border border-green-200 bg-green-50/50 rounded-xl p-4 sm:p-5">
               <h2 className="text-base sm:text-lg font-semibold text-gray-800 flex items-center gap-2">
                 <Tag className="w-5 h-5 text-green-700" />
@@ -408,9 +388,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
                     min={0}
                     max={100}
                     value={formData.discountPercent}
-                    onChange={(e) =>
-                      setFormData({ ...formData, discountPercent: e.target.value })
-                    }
+                    onChange={(e) => setFormData({ ...formData, discountPercent: e.target.value })}
                     placeholder="Ex : 20"
                     className="w-32 px-3 py-2 border border-gray-300 rounded-lg bg-white"
                   />
@@ -422,8 +400,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
                     {new Intl.NumberFormat('fr-FR').format(
                       Math.round(
                         (parseInt(formData.price) *
-                          (100 - Math.min(parseInt(formData.discountPercent), 100))) /
-                          100
+                          (100 - Math.min(parseInt(formData.discountPercent), 100))) / 100
                       )
                     )}{' '}
                     F CFA
@@ -483,30 +460,21 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
               </div>
             </div>
 
-            {/* Vente en gros */}
             <div className="flex items-center gap-3">
               <input
                 type="checkbox"
                 id="isWholesale"
                 checked={formData.isWholesale}
-                onChange={(e) =>
-                  setFormData({ ...formData, isWholesale: e.target.checked })
-                }
+                onChange={(e) => setFormData({ ...formData, isWholesale: e.target.checked })}
                 className="w-5 h-5 text-blue-600 rounded"
               />
-              <label
-                htmlFor="isWholesale"
-                className="text-sm font-medium text-gray-700"
-              >
+              <label htmlFor="isWholesale" className="text-sm font-medium text-gray-700">
                 Produit en gros (vente par lot)
               </label>
             </div>
 
-            {/* Images */}
             <div>
-              <label className="text-sm font-medium text-gray-700">
-                Images du produit *
-              </label>
+              <label className="text-sm font-medium text-gray-700">Images du produit *</label>
               <div className="space-y-3 mt-2">
                 {formData.images.map((img, index) => (
                   <div
@@ -520,8 +488,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
                         const file = e.target.files?.[0];
                         if (file) {
                           const reader = new FileReader();
-                          reader.onload = () =>
-                            updateImage(index, reader.result as string);
+                          reader.onload = () => updateImage(index, reader.result as string);
                           reader.readAsDataURL(file);
                         }
                       }}
@@ -556,17 +523,11 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
               </div>
             </div>
 
-            {/* Variantes : couleurs + tailles */}
             <div className="border-t pt-6">
-              <h2 className="text-lg font-semibold text-gray-800 mb-4">
-                Variantes du produit
-              </h2>
+              <h2 className="text-lg font-semibold text-gray-800 mb-4">Variantes du produit</h2>
 
-              {/* Couleurs */}
               <div>
-                <p className="text-sm font-medium text-gray-700 mb-2">
-                  Couleurs disponibles
-                </p>
+                <p className="text-sm font-medium text-gray-700 mb-2">Couleurs disponibles</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {colors.map((c) => (
                     <label key={c.name} className="flex items-center space-x-2">
@@ -579,7 +540,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
                       />
                       <span className="flex items-center space-x-1">
                         <span
-                          className="w-4 h-4 rounded-full border"
+                          className="w-4 h-4 rounded-full border border-gray-300"
                           style={{ backgroundColor: c.hex }}
                         ></span>
                         <span>{c.name}</span>
@@ -589,11 +550,8 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
                 </div>
               </div>
 
-              {/* Tailles */}
               <div className="mt-6">
-                <p className="text-sm font-medium text-gray-700 mb-2">
-                  Tailles disponibles
-                </p>
+                <p className="text-sm font-medium text-gray-700 mb-2">Tailles disponibles</p>
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {sizes.map((size) => (
                     <label key={size} className="flex items-center space-x-2">
@@ -609,7 +567,6 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
                 </div>
               </div>
 
-              {/* Stock */}
               <div className="mt-6">
                 <p className="text-sm font-medium text-gray-700">
                   Stock par variante (couleur × taille)
@@ -618,9 +575,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
                   type="number"
                   value={variantStock}
                   min={0}
-                  onChange={(e) =>
-                    setVariantStock(parseInt(e.target.value) || 0)
-                  }
+                  onChange={(e) => setVariantStock(parseInt(e.target.value) || 0)}
                   className="w-32 px-3 py-2 border border-gray-300 rounded-lg mt-1"
                 />
                 <p className="text-xs text-gray-500 mt-1">
@@ -631,7 +586,6 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
               </div>
             </div>
 
-            {/* Boutons */}
             <div className="flex flex-col sm:flex-row justify-end space-y-3 sm:space-y-0 sm:space-x-4 mt-6">
               <button
                 type="button"
@@ -655,9 +609,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
       {showSuccessMessage && (
         <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-green-100 text-green-800 px-6 py-3 rounded-lg shadow-lg flex items-center space-x-3 z-50">
           <CheckCircle2 className="w-5 h-5" />
-          <span>
-            Produit {productToEdit ? 'modifié' : 'ajouté'} avec succès !
-          </span>
+          <span>Produit {productToEdit ? 'modifié' : 'ajouté'} avec succès !</span>
         </div>
       )}
     </div>
