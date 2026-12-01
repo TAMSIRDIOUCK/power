@@ -23,7 +23,8 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
   const [codeInput, setCodeInput] = useState('');
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
-  const [variantStock, setVariantStock] = useState(0);
+  // ✅ Stock individuel par variante : clé = `${color}|${size}`
+  const [variantStocks, setVariantStocks] = useState<Record<string, number>>({});
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -46,9 +47,23 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
     { name: 'Argent', hex: '#C0C0C0' },
   ];
 
-  const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'Unique'];
+  // ✅ Tailles vêtements
+  const clothingSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'Unique'];
+  // ✅ Pointures chaussures 36 → 41
+  const shoeSizes = ['36', '37', '38', '39', '40', '41'];
+  // ✅ Toutes les tailles confondues (vêtements + pointures)
+  const sizes = [...clothingSizes, ...shoeSizes];
 
   const DEFAULT_CATEGORY = 'general';
+
+  const variantKey = (color: string, size: string) => `${color}|${size}`;
+
+  const getVariantStock = (color: string, size: string) =>
+    variantStocks[variantKey(color, size)] ?? 0;
+
+  const setVariantStock = (color: string, size: string, value: number) => {
+    setVariantStocks((prev) => ({ ...prev, [variantKey(color, size)]: Math.max(0, value) }));
+  };
 
   useEffect(() => {
     if (productToEdit) {
@@ -78,9 +93,14 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
       setSelectedColors(colorsFromVariants);
       setSelectedSizes(sizesFromVariants);
 
-      if (productToEdit.variants.length > 0) {
-        setVariantStock(productToEdit.variants[0].stock);
-      }
+      // ✅ Restaurer le stock individuel de chaque variante existante
+      const restoredStocks: Record<string, number> = {};
+      productToEdit.variants.forEach((v) => {
+        if (v.color && v.size) {
+          restoredStocks[variantKey(v.color, v.size)] = v.stock;
+        }
+      });
+      setVariantStocks(restoredStocks);
     }
   }, [productToEdit]);
 
@@ -164,7 +184,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
               id: `${Date.now()}-${color}-${size}-${Math.random()}`,
               size,
               color,
-              stock: variantStock,
+              stock: getVariantStock(color, size),
               sku: `${formData.name.substring(0, 3)}-${color}-${size}`
                 .toUpperCase()
                 .replace(/\s/g, ''),
@@ -177,7 +197,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
             id: `${Date.now()}-${color}-${Math.random()}`,
             size: '',
             color,
-            stock: variantStock,
+            stock: getVariantStock(color, ''),
             sku: `${formData.name.substring(0, 3)}-${color}`
               .toUpperCase()
               .replace(/\s/g, ''),
@@ -189,7 +209,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
             id: `${Date.now()}-${size}-${Math.random()}`,
             size,
             color: '',
-            stock: variantStock,
+            stock: getVariantStock('', size),
             sku: `${formData.name.substring(0, 3)}-${size}`
               .toUpperCase()
               .replace(/\s/g, ''),
@@ -200,7 +220,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
           id: `${Date.now()}-default`,
           size: 'Unique',
           color: 'Standard',
-          stock: variantStock || 1,
+          stock: 1,
           sku: `${formData.name.substring(0, 3)}-DEFAULT`
             .toUpperCase()
             .replace(/\s/g, ''),
@@ -266,7 +286,7 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
         setCodeInput('');
         setSelectedColors([]);
         setSelectedSizes([]);
-        setVariantStock(0);
+        setVariantStocks({});
       }
     } catch (err) {
       console.error('Erreur complète:', err);
@@ -315,6 +335,22 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
       ...formData,
       discountCodes: formData.discountCodes.filter((c) => c !== code),
     });
+
+  // ✅ Liste des combinaisons à afficher pour le stock individuel
+  const stockRows: { color: string; size: string }[] = (() => {
+    if (selectedColors.length && selectedSizes.length) {
+      return selectedColors.flatMap((color) =>
+        selectedSizes.map((size) => ({ color, size }))
+      );
+    }
+    if (selectedColors.length) {
+      return selectedColors.map((color) => ({ color, size: '' }));
+    }
+    if (selectedSizes.length) {
+      return selectedSizes.map((size) => ({ color: '', size }));
+    }
+    return [];
+  })();
 
   return (
     <div className="min-h-screen bg-gray-50 relative">
@@ -551,9 +587,30 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
               </div>
 
               <div className="mt-6">
-                <p className="text-sm font-medium text-gray-700 mb-2">Tailles disponibles</p>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {sizes.map((size) => (
+                <p className="text-sm font-medium text-gray-700 mb-2">
+                  Tailles vêtements
+                </p>
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                  {clothingSizes.map((size) => (
+                    <label key={size} className="flex items-center space-x-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedSizes.includes(size)}
+                        onChange={() => toggleSize(size)}
+                        className="form-checkbox h-4 w-4"
+                      />
+                      <span className="font-medium">{size}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <p className="text-sm font-medium text-gray-700 mb-2">
+                  Pointures chaussures
+                </p>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  {shoeSizes.map((size) => (
                     <label key={size} className="flex items-center space-x-2">
                       <input
                         type="checkbox"
@@ -568,19 +625,85 @@ export default function AddProductForm({ onClose, productToEdit }: AddProductFor
               </div>
 
               <div className="mt-6">
-                <p className="text-sm font-medium text-gray-700">
-                  Stock par variante (couleur × taille)
+                <p className="text-sm font-medium text-gray-700 mb-2">
+                  Stock par variante (couleur × taille / pointure)
                 </p>
-                <input
-                  type="number"
-                  value={variantStock}
-                  min={0}
-                  onChange={(e) => setVariantStock(parseInt(e.target.value) || 0)}
-                  className="w-32 px-3 py-2 border border-gray-300 rounded-lg mt-1"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  {selectedColors.length && selectedSizes.length
-                    ? `${selectedColors.length * selectedSizes.length} variante(s) seront créées avec ce stock chacune.`
+
+                {stockRows.length === 0 ? (
+                  <p className="text-xs text-gray-500 mt-1">
+                    Sélectionnez au moins une couleur et/ou une taille pour définir le stock
+                    de chaque variante.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm border border-gray-200 rounded-lg">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="text-left px-3 py-2 font-medium text-gray-700">
+                            Couleur
+                          </th>
+                          <th className="text-left px-3 py-2 font-medium text-gray-700">
+                            Taille / Pointure
+                          </th>
+                          <th className="text-left px-3 py-2 font-medium text-gray-700">
+                            Stock
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {stockRows.map(({ color, size }) => (
+                          <tr
+                            key={variantKey(color, size)}
+                            className="border-t border-gray-100"
+                          >
+                            <td className="px-3 py-2">
+                              {color ? (
+                                <span className="flex items-center space-x-1">
+                                  <span
+                                    className="w-3.5 h-3.5 rounded-full border border-gray-300 inline-block"
+                                    style={{
+                                      backgroundColor:
+                                        colors.find((c) => c.name === color)?.hex ||
+                                        '#CCCCCC',
+                                    }}
+                                  ></span>
+                                  <span>{color}</span>
+                                </span>
+                              ) : (
+                                <span className="text-gray-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              {size || <span className="text-gray-400">—</span>}
+                            </td>
+                            <td className="px-3 py-2">
+                              <input
+                                type="number"
+                                min={0}
+                                value={getVariantStock(color, size)}
+                                onChange={(e) =>
+                                  setVariantStock(
+                                    color,
+                                    size,
+                                    parseInt(e.target.value) || 0
+                                  )
+                                }
+                                className="w-24 px-2 py-1 border border-gray-300 rounded-lg"
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <p className="text-xs text-gray-500 mt-2">
+                  {stockRows.length > 0
+                    ? `Stock total : ${stockRows.reduce(
+                        (sum, { color, size }) => sum + getVariantStock(color, size),
+                        0
+                      )} unité(s) sur ${stockRows.length} variante(s).`
                     : 'Sélectionnez au moins une couleur et/ou une taille.'}
                 </p>
               </div>

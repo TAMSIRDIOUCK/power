@@ -1,6 +1,6 @@
 // src/App.tsx
 import React, { useEffect, useState } from "react";
-import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { AppProvider, useApp } from "./context/AppContext";
 import { supabase } from "./lib/supabaseClient";
 
@@ -22,6 +22,27 @@ function ScrollToTop() {
   }, [pathname]);
 
   return null;
+}
+
+// ================== Page d'accès vendeur (lien secret) ==================
+// Cette page est vide visuellement : le Header détecte l'URL /vendor-access
+// et ouvre automatiquement le modal de code secret.
+// Si l'utilisateur est déjà vendeur, on le redirige directement vers le dashboard.
+function VendorAccessPage() {
+  const { state } = useApp();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (state.currentView === "vendor") {
+      navigate("/vendor/dashboard", { replace: true });
+    }
+  }, [state.currentView, navigate]);
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <p className="text-gray-500 text-sm">Redirection vers l'espace vendeur…</p>
+    </div>
+  );
 }
 
 // ================== Boîte IA ==================
@@ -62,9 +83,6 @@ const AIChatBox: React.FC = () => {
 
   return (
     <>
-      {/* Icône flottante WhatsApp */}
-     
-
       {open && (
         <div className="fixed right-6 bottom-20 w-80 bg-white border rounded-xl shadow-lg z-50 flex flex-col overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2 font-semibold flex justify-between items-center">
@@ -105,17 +123,15 @@ function AppContent() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Récupération des produits depuis Supabase (table products2)
         const { data: products, error: productsError } = await supabase
           .from("products2")
           .select("*")
           .order("created_at", { ascending: false });
 
         if (productsError) throw productsError;
-        
+
         if (products) {
-          // On utilise convertSupabaseProductToProduct si nécessaire, sinon on passe directement
-          // Ici, on suppose que le HomePage s'en occupe déjà, donc on peut laisser vide ou faire un dispatch basique
+          // Le HomePage gère déjà la conversion, rien à dispatcher ici.
         }
       } catch (error) {
         console.error("Erreur lors de la récupération des données Supabase:", error);
@@ -143,6 +159,22 @@ function AppContent() {
       {/* Routes */}
       <main className="flex-grow">
         <Routes>
+          {/* ✅ Route secrète d'accès vendeur */}
+          <Route path="/vendor-access" element={<VendorAccessPage />} />
+
+          {/* ✅ Dashboard vendeur (protégé visuellement : redirige si pas vendeur) */}
+          <Route
+            path="/vendor/dashboard"
+            element={
+              state.currentView === "vendor" ? (
+                <VendorDashboard />
+              ) : (
+                <HomePage />
+              )
+            }
+          />
+
+          {/* Routes client */}
           <Route
             path="/"
             element={state.currentView === "customer" ? <HomePage /> : <VendorDashboard />}

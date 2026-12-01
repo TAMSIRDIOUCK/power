@@ -1,8 +1,8 @@
 // src/components/ui/Header.tsx
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Search, Menu, X, ShoppingCart, Clock, User, LogOut, Lock } from 'lucide-react';
+import { Search, Menu, X, ShoppingCart, Clock, User, LogOut } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 
 interface HeaderProps {}
 
@@ -87,12 +87,13 @@ function Highlight({ text, query }: { text: string; query: string }) {
 
 export default function Header({}: HeaderProps) {
   const { state, dispatch } = useApp();
-  
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showVendorModal, setShowVendorModal] = useState(false);
   const [code, setCode] = useState('');
   const [alertMessage, setAlertMessage] = useState('');
-  const navigate = useNavigate();
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -103,6 +104,16 @@ export default function Header({}: HeaderProps) {
 
   const cartItemsCount = state.cart.reduce((total, item) => total + item.quantity, 0);
   const VENDOR_CODE = 'AB123';
+
+  // ✅ Détecte si l'utilisateur est en mode vendeur
+  const isVendor = state.currentView === 'vendor';
+
+  // ✅ Si on arrive sur /vendor-access et qu'on n'est pas vendeur, on ouvre le modal
+  useEffect(() => {
+    if (location.pathname === '/vendor-access' && !isVendor) {
+      setShowVendorModal(true);
+    }
+  }, [location.pathname, isVendor]);
 
   useEffect(() => {
     const savedView = localStorage.getItem('currentView') as 'customer' | 'vendor' | null;
@@ -223,25 +234,38 @@ export default function Header({}: HeaderProps) {
     }
   };
 
-  const handleOpenVendorModal = () => {
-    if (state.currentView === 'vendor') {
-      dispatch({ type: 'SET_VIEW', payload: 'customer' });
-      closeMenu();
-    } else {
-      setShowVendorModal(true);
-      setIsMenuOpen(false);
-    }
+  // ✅ Passage en mode vendeur : redirige vers /vendor/dashboard (ou la route vendeur)
+  const handleVendorLoginSuccess = () => {
+    dispatch({ type: 'SET_VIEW', payload: 'vendor' });
+    setAlertMessage('Bienvenue dans l’Espace Vendeur !');
+    setShowVendorModal(false);
+    setCode('');
+    setIsMenuOpen(false);
+    navigate('/vendor/dashboard');
+  };
+
+  // ✅ Retour en mode client
+  const handleSwitchToCustomer = () => {
+    dispatch({ type: 'SET_VIEW', payload: 'customer' });
+    setIsMenuOpen(false);
+    navigate('/');
   };
 
   const handleSubmitCode = (e: React.FormEvent) => {
     e.preventDefault();
     if (code === VENDOR_CODE) {
-      dispatch({ type: 'SET_VIEW', payload: 'vendor' });
-      setAlertMessage('Bienvenue dans l’Espace Vendeur !');
-      setShowVendorModal(false);
-      setCode('');
+      handleVendorLoginSuccess();
     } else {
       setAlertMessage("Accès refusé. Code incorrect.");
+    }
+  };
+
+  // ✅ Fermeture du modal : on quitte /vendor-access si on y était
+  const closeVendorModal = () => {
+    setShowVendorModal(false);
+    setCode('');
+    if (location.pathname === '/vendor-access') {
+      navigate('/');
     }
   };
 
@@ -397,18 +421,20 @@ export default function Header({}: HeaderProps) {
                 Contact
               </a>
 
-              <div className="mt-4 pt-4 border-t border-gray-100">
-                <button
-                  onClick={handleOpenVendorModal}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-black border border-black rounded-lg hover:bg-black hover:text-white transition-colors"
-                >
-                  {state.currentView === 'customer' ? (
-                    <><User className="w-4 h-4" /> Espace Vendeur</>
-                  ) : (
-                    <><LogOut className="w-4 h-4" /> Espace Client</>
-                  )}
-                </button>
-              </div>
+              {/* ✅ Bouton visible UNIQUEMENT pour le vendeur connecté */}
+              {isVendor && (
+                <div className="mt-4 pt-4 border-t border-gray-100">
+                  <button
+                    onClick={handleSwitchToCustomer}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-black border border-black rounded-lg hover:bg-black hover:text-white transition-colors"
+                  >
+                    <LogOut className="w-4 h-4" /> Espace Client
+                  </button>
+                </div>
+              )}
+
+              {/* ✅ Pour les clients : aucun bouton "Espace Vendeur" visible.
+                  L'accès se fait uniquement via l'URL secrète /vendor-access. */}
             </div>
           </div>
         </>
@@ -419,7 +445,7 @@ export default function Header({}: HeaderProps) {
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 animate-scale-in">
             <div className="text-center mb-6">
               <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                <Lock className="w-6 h-6 text-black" />
+                <User className="w-6 h-6 text-black" />
               </div>
               <h2 className="text-xl font-bold text-gray-900">Accès Vendeur</h2>
               <p className="text-sm text-gray-500 mt-1">Entrez le code secret de la boutique</p>
@@ -428,7 +454,7 @@ export default function Header({}: HeaderProps) {
             <form onSubmit={handleSubmitCode} className="space-y-4">
               <input
                 type="password"
-                placeholder="Code secret (ex: AB123)"
+                placeholder="Code secret"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 className="w-full px-4 py-3 text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-black text-center tracking-widest"
@@ -442,10 +468,7 @@ export default function Header({}: HeaderProps) {
               <div className="flex gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowVendorModal(false);
-                    setCode('');
-                  }}
+                  onClick={closeVendorModal}
                   className="flex-1 px-4 py-3 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-colors"
                 >
                   Annuler
